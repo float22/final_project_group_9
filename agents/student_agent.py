@@ -84,8 +84,9 @@ class StudentAgent(Agent):
         plies = self.calls * 2
 
         #return random_move(board, reserves, player)
-
-        return self.iterative_deepening(BoardState(board, reserves, player, opponent, plies), MAX_DEPTH)
+        move = self.iterative_deepening(BoardState(board, reserves, player, opponent, plies), MAX_DEPTH)
+        print(f"finished with time{time.perf_counter() - self.start}")
+        return move
 
 
     def iterative_deepening(self, boardstate: BoardState, maxdepth: int):
@@ -120,6 +121,7 @@ class StudentAgent(Agent):
             moves.insert(0, choosenMove)
             if not checked_if_winning_or_loosing:
                 moves = [m for m in moves if m not in moves_to_remove]
+                print("init finished")
             checked_if_winning_or_loosing = True
 
         return move
