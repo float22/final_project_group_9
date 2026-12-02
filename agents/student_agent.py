@@ -7,13 +7,15 @@ from constants import *
 import numpy as np
 import time
 
+import random
 
-
-
+MAX_DEPTH = 5
+TIME_CAP = 1.0
+WIN_SCORE = 1000000
 
 class BoardState:
     #TODO optimize
-    def __init__(self, board, reserves, player, opponent, plies = 0):
+    def __init__(self, board, reserves, player, opponent, plies):
         """
         I created this class so we can optimize the helper functions if we want
         """
@@ -46,39 +48,13 @@ class BoardState:
             return 0 #draw
 
         elif winner == self.player:
-            return 10000000
+            return WIN_SCORE
 
         else:
-            return -10000000
+            return -WIN_SCORE
 
-
-def alphaBeta(boardstate: BoardState, depth: int):
-    move, _ = negamax(boardstate, -np.inf, np.inf, depth)
-    return move
-
-def negamax(boardstate: BoardState, alpha: int, beta: int, depth: int):
-    isOver, winner = boardstate.isWinning()
-    if isOver:
-        return None, boardstate.evaluateEndgame(isOver, winner)
-    if depth <= 0:
-        return None, boardstate.evaluateState()
-    value = -np.inf
-    choosenMove = None
-    for move in boardstate.getMoves():
-        _, potentialValue = negamax(boardstate.apply(move), -beta, -alpha, depth-1)
-
-        potentialValue -= potentialValue
-
-        if potentialValue > value:
-            value = potentialValue
-            choosenMove = move
-
-        alpha = max(alpha, value)
-
-        if alpha >= beta:
-            break
-
-    return choosenMove, value
+class OutOfTime(Exception):
+    pass
 
 @register_agent("student_agent")          # do not change this string
 class StudentAgent(Agent):
@@ -87,6 +63,7 @@ class StudentAgent(Agent):
         within INIT_TIME_LIMIT seconds."""
         super().__init__()
         self.name = "StudentAgent"
+        self.calls = 0
 
     def step(self, board, reserves, player, opponent):
         """Return the Move you want to play.
@@ -95,12 +72,85 @@ class StudentAgent(Agent):
                player, opponent - your player number (1 or 2) and the other one.
         Agent.step in agents/agent.py explains each argument and the time limit.
         """
-        start = time.perf_counter()
         # ALLOW_MOVES and WIN_LENGTH (from constants) are the rule flags of this game.
         # helpers.get_valid_moves / check_winner already respect them; your own
         # move generator and evaluation function must too.
         # TODO: replace with your search. Keep (time.perf_counter() - start) < STEP_TIME_LIMIT - margin.
 
+        self.start = time.perf_counter()
+        self.calls += 1
+        self.node = 0
+
+        plies = self.calls * 2
 
         #return random_move(board, reserves, player)
-        return alphaBeta(BoardState(board, reserves, player, opponent), 5)#TODO implement iterative deepening
+
+        return self.iterative_deepening(BoardState(board, reserves, player, opponent, plies), MAX_DEPTH)
+
+
+    def iterative_deepening(self, boardstate: BoardState, maxdepth: int):
+        moves = boardstate.getMoves()
+        random.shuffle(moves)
+        checked_if_winning_or_loosing = False
+        moves_to_remove = set()
+
+        for depth in range (1, maxdepth +1):
+            choosenMove = None
+            choosenMoveScore = -np.inf
+            for move in moves:
+                newState = boardstate.applyMove(move)
+
+                if not checked_if_winning_or_loosing:
+                    isOver, winner = newState.isEndgame()
+                    if isOver:
+                        if winner == boardstate.player:
+                            return move
+                        elif winner == newState.player:
+                            moves_to_remove.add(move)
+                            continue
+                try:
+                    moveScore = -self.negamax(newState, -np.inf, np.inf, depth)
+                    if moveScore > choosenMoveScore or move == choosenMove:
+                        choosenMoveScore = moveScore
+                        choosenMove = move
+                except OutOfTime:
+                    break
+
+            moves.remove(choosenMove)
+            moves.insert(0, choosenMove)
+            if not checked_if_winning_or_loosing:
+                moves = [m for m in moves if m not in moves_to_remove]
+            checked_if_winning_or_loosing = True
+
+        return move
+
+    def isOutOfTime(self):
+        self.node += 1
+        if self.node % 1024 == 0:
+            if time.perf_counter() - self.start > TIME_CAP:
+                raise OutOfTime
+            
+    def negamax(self, boardstate: BoardState, alpha: int, beta: int, depth: int):
+
+        isOver, winner = boardstate.isEndgame()
+        if isOver:
+            return boardstate.evaluateEndgame(isOver, winner)
+
+        if depth <= 0:
+            return boardstate.evaluateState()
+
+        self.isOutOfTime()
+
+        value = -np.inf
+        for move in boardstate.getMoves():
+            potentialValue = -self.negamax(boardstate.applyMove(move), -beta, -alpha, depth-1)
+
+            if potentialValue > value:
+                value = potentialValue
+
+            alpha = max(alpha, value)
+
+            if alpha >= beta:
+                break
+
+        return value
