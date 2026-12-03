@@ -9,7 +9,7 @@ import time
 
 import random
 
-MAX_DEPTH = 5
+MAX_DEPTH = 2
 TIME_CAP = 1.0
 WIN_SCORE = 1000000
 
