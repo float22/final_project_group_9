@@ -52,8 +52,8 @@ class BoardState:
 
 
     def evaluateState(self):
-        #return self.basic_heuristic()
-        return self.ljubliana_heuristic()
+        return self.basic_heuristic()
+        #return self.ljubliana_heuristic()
 
 
     def ljubliana_heuristic(self):
