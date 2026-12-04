@@ -17,9 +17,7 @@ import random
 MAX_DEPTH = 2
 TIME_CAP = 1.5
 TIME_MARGIN = 0.5
-WIN_SCORE = 10000
-
-OUTOFTIME = 0
+WIN_SCORE = 1_000_000_000
 
 class BoardState:
 
@@ -67,11 +65,169 @@ class BoardState:
     def evaluateState(self):
         return self.basic_heuristic()
         #return self.ljubliana_heuristic()
+        #return self.charles_heuristic()
+
+    def charles_heuristic(self):
+
+        last_mover = 3 - self.player
+        winner = check_winner(self.board, last_mover)
+
+        if winner == 1:
+            return WIN_SCORE if self.player == 1 else -WIN_SCORE
+        elif winner == 2:
+            return WIN_SCORE if self.player == 2 else -WIN_SCORE
+
+        # Piece-count weights
+        count_weights = {
+            0: 0,
+            1: 1,
+            2: 10,
+            3: 20,
+            4: 1000,
+        }
+
+        def evaluate_line(cells, player):
+
+            player_count = 0
+            opponent_count = 0
+
+            for r, c in cells:
+
+                controller = self.board[r, c, 2]
+                if controller != 0:
+                    if controller == player:
+                        player_count += 1
+                    else:
+                        opponent_count += 1
+                    continue
+
+                controller = self.board[r, c, 1]
+                if controller != 0:
+                    if controller == player:
+                        player_count += 1
+                    else:
+                        opponent_count += 1
+                    continue
+
+                controller = self.board[r, c, 0]
+                if controller != 0:
+                    if controller == player:
+                        player_count += 1
+                    else:
+                        opponent_count += 1
+                    continue
+
+            return count_weights[player_count] - count_weights[opponent_count]
+
+        score = 0
+        for line in self.nonObstructedLines:
+            score += evaluate_line(line, self.player)
+
+        piece_values = {
+            's': 2,
+            'm': 3,
+            'l': 4
+        }
+
+        for x, line in enumerate(self.board):
+            for y, cell in enumerate(line):
+                coverCount = 0
+                malus = 1
+                if x == y:
+                    malus = 1/2
+
+                sign = 1
+                held = cell[2]
+                if held != 0:
+                    if held != self.player:
+                        sign = -1
+                    score += sign * piece_values['l'] * malus
+                    coverCount += 1
+
+                sign = 1
+                held = cell[1]
+                if held != 0:
+                    if held != self.player:
+                        sign = -1
+                    score += (sign * piece_values['m']) * (1-coverCount/3) * malus
+                    coverCount += 1
+
+                sign = 1
+                held = cell[0]
+                if held != 0:
+                    if held != self.player:
+                        sign = -1
+                    score += (sign * piece_values['s']) * (1-coverCount/3) * malus
+
+        return score
 
 
     def ljubliana_heuristic(self):
-        #TODO
-        pass
+
+        last_mover = 3 - self.player
+        winner = check_winner(self.board, last_mover)
+
+        if winner == 1:
+            return WIN_SCORE if self.player == 1 else -WIN_SCORE
+        elif winner == 2:
+            return WIN_SCORE if self.player == 2 else -WIN_SCORE
+
+        # Piece-size weights
+        piece_weights = {
+            None: 1,
+            'S': 10,
+            'M': 20,
+            'L': 30,
+        }
+
+        def evaluate_line(cells, player, reserves):
+
+            layer_score = 1
+
+            for r, c in cells:
+
+                controller = self.board[r, c, 2]
+                if controller != 0:
+                    if controller == player:
+                        layer_score *= piece_weights['L']
+                    else:
+                        return 0 #no piece can cover the largest piece
+                    continue
+
+                controller = self.board[r, c, 1]
+                if controller != 0:
+                    if controller == player:
+                        layer_score *= piece_weights['M']
+                    else:
+                        if reserves[player, 2] > 0:
+                            reserves[player, 2] -= 1
+                            continue
+                        return 0
+                    continue
+
+                controller = self.board[r, c, 0]
+                if controller != 0:
+                    if controller == player:
+                        layer_score *= piece_weights['S']
+                    else:
+                        if reserves[player, 2] > 0:
+                            reserves[player, 2] -= 1
+                            continue
+                        if reserves[player, 1] > 0:
+                            reserves[player, 1] -= 1
+                            continue
+                        return 0
+                    continue
+
+            return layer_score
+
+        score = 0
+        for line in self.nonObstructedLines:
+            reservesForThisLine = np.copy(self.reserves)
+            score += evaluate_line(line, self.player, reservesForThisLine)
+            score -= evaluate_line(line, self.opponent, reservesForThisLine)
+
+        return score
 
     def basic_heuristic(self):
 
@@ -79,9 +235,9 @@ class BoardState:
         winner = check_winner(self.board, last_mover)
 
         if winner == 1:
-            return 10000 if self.player == 1 else -10000
+            return WIN_SCORE if self.player == 1 else -WIN_SCORE
         elif winner == 2:
-            return 10000 if self.player == 2 else -10000
+            return WIN_SCORE if self.player == 2 else -WIN_SCORE
 
         # Layer weights
         # w0 = 1
@@ -93,7 +249,7 @@ class BoardState:
             1: 1,
             2: 5,
             3: 25,
-            4: 1000000
+            4: 100000
         }
 
         # Piece-size weights
@@ -258,21 +414,30 @@ class StudentAgent(Agent):
             board, reserves, player, opponent, plies
         )
 
-        move = self.iterative_deepening(
-            state, MAX_DEPTH
-        )
+        try:
+            raise OutOfTime
+        except OutOfTime:
+            pass
 
-        if OUTOFTIME > 0:
-            print(OUTOFTIME)
+        move = None
+        try: 
+            move = self.iterative_deepening(
+                state, MAX_DEPTH
+            )
+        except Exception as e:
+            print(e)
+
+        if move is None:
+            move = random_move(board,reserves,player)
+
+        #print(move)
+
 
         return move
 
     def isOutOfTime(self):
-
         self.node += 1
-
         if time.perf_counter() >= self.deadline:
-            OUTOFTIME += 1
             raise OutOfTime
 
     def iterative_deepening(self, boardstate, maxdepth):
@@ -281,11 +446,7 @@ class StudentAgent(Agent):
         moves = boardstate.getMoves()
 
         if not moves:
-            return random_move(
-                boardstate.board,
-                boardstate.reserves,
-                boardstate.player
-            )
+            return None
 
         best_move = moves[0]
 
@@ -296,11 +457,7 @@ class StudentAgent(Agent):
 
             for move in moves:
 
-                self.isOutOfTime()
-
                 newState = boardstate.applyMove(move)
-
-                self.isOutOfTime()
 
                 isOver, winner = newState.isEndgame()
 
@@ -315,7 +472,9 @@ class StudentAgent(Agent):
 
             if safe_moves:
                 moves = safe_moves
-
+            else: 
+                return None
+            
             random.shuffle(moves)
 
             # Iterative deepening.
@@ -351,9 +510,7 @@ class StudentAgent(Agent):
                             chosen_move = move
 
                 except OutOfTime:
-
-                    # Discard incomplete iteration.
-                    break
+                    return best_move
 
                 # Update only after completing the entire depth.
                 if chosen_move is not None:
@@ -365,11 +522,9 @@ class StudentAgent(Agent):
 
                     moves.insert(0, best_move)
 
-        except OutOfTime:
 
-            # Timeout during initial move analysis.
-            # Return the legal fallback or last completed best move.
-            pass
+        except OutOfTime:
+            return best_move
 
         return best_move
 
