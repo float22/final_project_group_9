@@ -48,6 +48,19 @@ class BoardState:
         lines.append([(i, i) for i in range(4)])        
         lines.append([(i, 3 - i) for i in range(4)])
 
+        #make sure they're not obstructed
+        self.nonObstructedLines = []
+        for line in lines:
+            obstructed = False
+            for r, c in line:
+                if np.all(self.board[r, c, :] == 3):
+                    obstructed = True
+                    continue
+                if obstructed:
+                    continue
+            if obstructed:
+                continue
+            self.nonObstructedLines.append(line)
 
 
 
@@ -91,10 +104,6 @@ class BoardState:
         }
 
         def evaluate_line(cells):
-
-            for r, c in cells:
-                if np.all(self.board[r, c, :] == 3):
-                    return 0
 
             layer_score = 0
 
@@ -154,16 +163,8 @@ class BoardState:
         score = 0
 
         # Rows
-        for r in range(4):
-            score += evaluate_line([(r, c) for c in range(4)])
-
-        # Columns
-        for c in range(4):
-            score += evaluate_line([(r, c) for r in range(4)])
-
-        # Diagonals
-        score += evaluate_line([(i, i) for i in range(4)])        *1.5
-        score += evaluate_line([(i, 3 - i) for i in range(4)])    *1.5 #prioritize diagonals
+        for line in self.nonObstructedLines:
+            score += evaluate_line(line)
 
         # Convert to current player's perspective
         if self.player == 2:
@@ -191,7 +192,8 @@ class BoardState:
             nReserves,
             self.opponent,
             self.player,
-            self.plies + 1
+            self.plies + 1,
+            self.nonObstructedLines
         )
 
     def isEndgame(self):
