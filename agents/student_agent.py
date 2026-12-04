@@ -29,6 +29,7 @@ class BoardState:
         """
         Heuristic evaluation
         """
+        print("hey?")
         return 1
 
     def getMoves(self):
