@@ -1,7 +1,11 @@
-- name: "Your full name as it appears on your transcript"
-  mcgill_id: "Your McGill ID"
-  email: "email@mail.mcgill.ca"
+- name: "Kamil Anis Kadi"
+  mcgill_id: "261277506"
+  email: "kamil.kadi@mail.mcgill.ca"
 
-- name: "Your full name as it appears on your transcript"
-  mcgill_id: "Your McGill ID"
-  email: "email@mail.mcgill.ca"
+- name: "Mazin Mikail Khan"
+  mcgill_id: "261287032"
+  email: "mazin.khan@mail.mcgill.ca"
+
+- name: "Joseph Ori Scharf"
+  mcgill_id: "261157731"
+  email: "joseph.scharf@mail.mcgill.ca"

@@ -18,28 +18,29 @@ import traceback
 
 MAX_DEPTH = 4
 TIME_CAP = 1.5
-TIME_MARGIN = 0.5
+TIME_MARGIN = 0.5 # 2sec threshold
 WIN_SCORE = 1_000_000_000
 
 class BoardState:
     unobstructedLines = None
     obstacle = None
     diagonals = None
+    # defining base gamestate pre-obstacle; win conditions added after obstacle determined
 
     @classmethod
     def initUnobstructedLines(cls, board):
         obstacleLocation = None
         for r, line in enumerate(board):
             for c, cell in enumerate(line):
-                bitLocation = r*4 + c
-                if cell[0] == 3:
+                bitLocation = r*4 + c # cell in row r and column c is at bit 4r+c
+                if cell[0] == 3: # marks obstacle
                     obstacleLocation = 1 << bitLocation
                     break
         lines = []
 
         for r in range(4):
             lines.append(
-                sum([1 << (r*4 + c) for c in range(4)]) #sum here works like a |=
+                sum([1 << (r*4 + c) for c in range(4)]) # sum here works like a |=
             )
 
         # Columns
@@ -49,7 +50,7 @@ class BoardState:
             )   
 
         if obstacleLocation is None:
-            print("WARNING: No obstacle found! How did that even happen?")
+            print("WARNING: No obstacle found! How did that even happen?") # fallback for impossibility :)
             unobstructedLines = lines
             obstacleLocation = 0
         else:
@@ -61,6 +62,7 @@ class BoardState:
         if diagonal & obstacleLocation == 0:
             unobstructedLines.append(diagonal)
             diagonals |= diagonal
+            # Diagonals are built separately from horizontal/vertical to make easier coding for their strategic advantage later
 
         diagonal = sum([1 << (i*4 + i) for i in range(4)])
         if diagonal & obstacleLocation == 0:
@@ -73,7 +75,7 @@ class BoardState:
 
     @classmethod
     def initialize(cls, board, reserves, player, opponent, plies):
-        bitboard = [0,0,0,0,0,0] # 1s, 1m, 1b, 2s, 2m, 2b
+        bitboard = [0,0,0,0,0,0] # 1s, 1m, 1l, 2s, 2m, 2l
 
         for r, line in enumerate(board):
             for c, cell in enumerate(line):
@@ -84,19 +86,19 @@ class BoardState:
                     if piecePosition == 0:
                         continue
                     bitboardLocation = size 
-                    bitboardLocation += 3 if piecePosition == 2 else 0
+                    bitboardLocation += 3 if piecePosition == 2 else 0 # holds the owner (0, 1 or 2) of the piece of that size on that square - index is size (+3 for p2)
                     bitboard[bitboardLocation] |= (1 << bitLocation)
 
                     
         optimizedReserves = sum(
             [int(amount) << (2 * size) for size, amount in enumerate(reserves[1])] +
             [int(amount) << ((2 * size) + 6) for size, amount in enumerate(reserves[2])]
-                       ) #eldritch optimized reserves. Each player has at most 3 of each piece
+                       ) #eldritch optimized reserves. Each player has at most 3 of each piece ,, 2 bits per count.  slot 3(p-1)+size.  p1 in bits 0-5, p2 shifted right by 6
 
         
         return cls(bitboard, optimizedReserves, player, opponent, plies)
 
-    def __init__(self, bitboard, reserves, player, opponent, plies):
+    def __init__(self, bitboard, reserves, player, opponent, plies): # facilitates search undoing moves
 
         self.bitboard = bitboard
         self.reserves = reserves
@@ -113,7 +115,7 @@ class BoardState:
         #return self.basic_heuristic()
         #return self.ljubliana_heuristic()
         return self.charles_heuristic()
-
+# score from pov of side to move
 
     def ljubliana_heuristic(self):
         # Piece-size weights
@@ -126,12 +128,12 @@ class BoardState:
 
         s1, m1, l1, s2, m2, l2 = self.bitboard
         anyL = l1 | l2 | BoardState.obstacle
-        anyM = m1 | m2
+        anyM = m1 | m2 # obstacles (lowercase o) to piece placement
 
         visible1 = l1 | (m1 & ~anyL) | (s1 & ~(anyL | anyM))
         visible2 = l2 | (m2 & ~anyL) | (s2 & ~(anyL | anyM))
 
-        def evaluate_line(cells, player):
+        def evaluate_line(cells, player): # returns 0 for a line the other side can cover (based on L/M reserves), otherwise (10^S)(20^M)(30^L)
 
             playerIndex = 3 if player == 2 else 0
             lReserves = (self.reserves >> ((playerIndex+2)*2)) & 0b11
@@ -179,16 +181,16 @@ class BoardState:
             1: 1,
             2: 10,
             3: 20,
-            4: 1000,
+            4: 1000, # win condition has high wait ofc
         }
 
         piece_values = {
             's': 2,
             'm': 3,
-            'l': 4
+            'l': 4 # higher value in having harder-to-block piece in place
         }
 
-        firstPlayer = self.player
+        firstPlayer = self.player # side to move, i.e. first from now's gamestate
         secondPlayer = self.opponent
 
         s1, m1, l1, s2, m2, l2 = self.bitboard
@@ -228,12 +230,12 @@ class BoardState:
         for line in self.unobstructedLines:
             score += evaluate_line(line, self.player)
 
-        def diagonalBonesEvaluation(pieces):
+        def diagonalBonesEvaluation(pieces): # 1pt per diagonal piece, 0.5pt per other
             diags = BoardState.diagonals
             notOnDiagonals = pieces ^ (onDiagonals := pieces & diags) #An this, my friendly TA, is how you know an AI would NEVER write this. No good code would use something as confusing as the walrus operator...
             return onDiagonals.bit_count() + notOnDiagonals.bit_count()/2
 
-        def evaluatePieces(player):
+        def evaluatePieces(player): #positional score, with covered pieces discounted
             score = 0
             pSmall = s2 if player == 2 else s1
             pMedium = m2 if player == 2 else m1
@@ -268,11 +270,11 @@ class BoardState:
         anyL = l2 | l1 | BoardState.obstacle
         anyM = anyL | m1 | m2
         anyS = anyM | s1 | s2
-
+# (cmulative blocked masks)
         anyS ^= 0xFFFF
         anyM ^= 0xFFFF
-        anyL ^= 0xFFFF
-
+        anyL ^= 0xFFFF # anyL/M/S start as blocked masks, then XOR with 0xFFFF flips them into legal-destination masks; after the flip the names mean the opposite of what they say
+# playerIndex is the offset of this player's small piece in the bitboard list and the reserves word
         playerIndex = 3 if self.player == 2 else 0 #index in the reserve
         index = playerIndex
 
@@ -295,7 +297,7 @@ class BoardState:
         accessibleM &= anyL
         accessibleS = s2 if self.player == 2 else s1
         accessibleS &= anyM
-
+# at most one piece can be on top of a square, so only one branch applies; destination masks already exclude the obstacle and the piece's own square
         for r in range(4):
             for c in range(4):
                 squareMask = 1 << (r * 4 + c)
@@ -886,4 +888,4 @@ class StudentAgent(Agent):
             score = -score
 
         return score
-"""
+        """

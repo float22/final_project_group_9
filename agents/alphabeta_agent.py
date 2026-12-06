@@ -15,7 +15,7 @@ import random
 
 import traceback
 
-MAX_DEPTH = 4
+MAX_DEPTH = 2
 TIME_CAP = 1.5
 TIME_MARGIN = 0.5
 WIN_SCORE = 1_000_000_000
