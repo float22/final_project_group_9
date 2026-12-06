@@ -13,6 +13,7 @@ import numpy as np
 import time
 import random
 
+import heapq
 import traceback
 
 MAX_DEPTH = 4
@@ -490,17 +491,17 @@ class StudentAgent(Agent):
                     # Exclude moves that allow an immediate opponent win.
                     if not (isOver and winner == newState.player):
                         safe_moves.append(move)
-                except OutOfTime:
-                    return chosen_move
+
                 finally:
                     boardstate.revertMove()
 
             if safe_moves:
-                moves = safe_moves
+                heapMoves = [(0, move) for move in safe_moves]
             else: 
                 return None
             
-            random.shuffle(moves)
+            random.shuffle(heapMoves)
+            heapq.heapify(heapMoves)
 
             # Iterative deepening.
             for depth in range(1, maxdepth + 1):
@@ -509,15 +510,16 @@ class StudentAgent(Agent):
                 chosen_score = -np.inf
 
                 # Previous best move is searched first.
-                ordered_moves = moves[:]
+                newHeapMoves = []
 
-                if best_move in ordered_moves:
-                    ordered_moves.remove(best_move)
-                    ordered_moves.insert(0, best_move)
+                #if best_move in ordered_moves:
+                #    ordered_moves.remove(best_move)
+                #    ordered_moves.insert(0, best_move)
 
                 try:
 
-                    for move in ordered_moves:
+                    while heapMoves:
+                        _, move = heapq.heappop(heapMoves)
 
                         self.isOutOfTime()
 
@@ -530,6 +532,10 @@ class StudentAgent(Agent):
                                 -alpha,
                                 depth - 1
                             )
+
+                            heapq.heappush(newHeapMoves, (-score, move))
+                        except OutOfTime:
+                            return chosen_move
                         finally:
                             boardstate.revertMove()
 
@@ -540,20 +546,21 @@ class StudentAgent(Agent):
                         alpha = max(alpha, chosen_score)
 
                 except OutOfTime:
-                    return best_move
+                    return chosen_move
+
+                heapMoves = newHeapMoves
 
                 if chosen_move is not None:
 
                     best_move = chosen_move
 
-                    if best_move in moves:
-                        moves.remove(best_move)
-
-                    moves.insert(0, best_move)
-
+                    if (chosen_score, best_move) in heapMoves:
+                        pass
+                    else:
+                        heapq.heappush(heapMoves, (-chosen_score, best_move))
 
         except OutOfTime:
-            return best_move
+            return chosen_move
 
         return best_move
 
